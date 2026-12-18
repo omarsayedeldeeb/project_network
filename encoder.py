@@ -1,10 +1,20 @@
 import base64
+import binascii
 import json
 from pathlib import Path
 
 # ── DNS parameters ──
-DNS_CHUNK = 30               # raw bytes per chunk → 48 base32 chars
+DNS_CHUNK = 30               # raw bytes per chunk -> 48 base32 chars
 DNS_DOMAIN = "exfil.test"    # static suffix (never resolved)
+
+
+def _crc(chunk: bytes) -> str:
+    """CRC-32 of a chunk, as 8 lowercase hex chars (integrity check)."""
+    return f"{binascii.crc32(chunk) & 0xFFFFFFFF:08x}"
+
+
+class IntegrityError(ValueError):
+    """Raised when a chunk's stored checksum does not match its data."""
 
 
 def encode_dns(data: bytes, sid: str = "t01") -> list[str]:
@@ -12,7 +22,7 @@ def encode_dns(data: bytes, sid: str = "t01") -> list[str]:
     # 1. Slice into 30-byte pieces
     chunks = [data[i:i + DNS_CHUNK] for i in range(0, len(data), DNS_CHUNK)]
     if not chunks:
-        chunks = [b""]       # handle empty input → one empty chunk
+        chunks = [b""]       # handle empty input -> one empty chunk
 
     # 2. Build one FQDN per chunk
     names = []
@@ -75,30 +85,67 @@ def decode_icmp(chunks: list[bytes]) -> bytes:
 HTTPS_CHUNK = 1024
 
 
-def encode_https(data: bytes, sid: str = "t01") -> list[dict]:
-    """Split bytes into chunks, return one JSON body per chunk."""
+def encode_https(data: bytes, sid: str = "t01", add_crc: bool = True) -> list[dict]:
+    """Split bytes into chunks, return one JSON body per chunk.
+
+    When ``add_crc`` is True (default) each chunk carries a CRC-32 of its raw
+    bytes in a ``crc`` field, so the receiver can detect a corrupted or
+    truncated chunk instead of silently decoding wrong bytes
+    (reviewer recommendation #3: integrity check).
+    """
     chunks = [data[i:i + HTTPS_CHUNK] for i in range(0, len(data), HTTPS_CHUNK)]
     if not chunks:
         chunks = [b""]
 
     total = len(chunks)
-    return [
-        {
-            "v": 1,
+    bodies = []
+    for seq, c in enumerate(chunks, start=1):
+        body = {
+            "v": 2 if add_crc else 1,
             "sid": sid,
             "seq": seq,
             "tot": total,
             "data": base64.urlsafe_b64encode(c).decode("ascii").rstrip("="),
         }
-        for seq, c in enumerate(chunks, start=1)
-    ]
+        if add_crc:
+            body["crc"] = _crc(c)
+        bodies.append(body)
+    return bodies
 
 
-def decode_https(chunks: list[dict]) -> bytes:
-    """Reverse of encode_https. Sorts by seq, decodes each data field."""
+def decode_https(chunks: list[dict], verify: bool = True) -> bytes:
+    """Reverse of encode_https. Sorts by seq, decodes each data field.
+
+    If ``verify`` is True and a chunk carries a ``crc`` field, the checksum is
+    re-computed and an :class:`IntegrityError` is raised on mismatch, so a lost
+    or tampered chunk is caught instead of corrupting the output silently.
+    """
     parts = []
     for item in sorted(chunks, key=lambda d: d["seq"]):
         b64u = item["data"]
         padding = "=" * (-len(b64u) % 4)
-        parts.append(base64.urlsafe_b64decode(b64u + padding))
+        raw = base64.urlsafe_b64decode(b64u + padding)
+        if verify and "crc" in item:
+            expected = item["crc"]
+            actual = _crc(raw)
+            if actual != expected:
+                raise IntegrityError(
+                    f"chunk seq={item['seq']} checksum mismatch "
+                    f"(expected {expected}, got {actual})"
+                )
+        parts.append(raw)
     return b"".join(parts)
+
+
+def missing_seqs(chunks: list[dict]) -> list[int]:
+    """Return the sequence numbers that are absent from a received set.
+
+    Lets a receiver ask the sender to retransmit only the lost chunks
+    (reviewer recommendation #3: retransmission) instead of failing the
+    whole transfer.
+    """
+    if not chunks:
+        return []
+    total = chunks[0]["tot"]
+    present = {c["seq"] for c in chunks}
+    return [s for s in range(1, total + 1) if s not in present]
