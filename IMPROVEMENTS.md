@@ -8,13 +8,13 @@ documented and discussed, which is the honest, defensible position.
 
 | # | Reviewer recommendation | Status | Where |
 |---|---|---|---|
-| 3 | Integrity check (checksum) | ✅ Done | `encoder.py` — CRC-32 per HTTPS chunk, verified on decode (`IntegrityError`) |
+| 3 | Integrity check (checksum) | ✅ Done | `encoder.py` — CRC-32 per chunk on **all three channels** (DNS, ICMP, HTTPS), verified on decode (`IntegrityError`) |
 | 3 | Retransmission support | ✅ Done | `encoder.py` `missing_seqs()`; server reports missing chunks |
 | 3 | Larger dataset (hundreds of KB) | ✅ Done | `data/synthetic_large.json` (~460 KB), covered by a test |
 | 2 | Real TLS instead of plain HTTP | ✅ Done | `https_channel/server.py` self-signed TLS; client posts over HTTPS |
 | 4 | Convert tests to pytest | ✅ Done | `tests/test_encoder.py` (15 tests) |
 | 4 | Declare dependencies | ✅ Done | `requirements.txt` (requests, cryptography, scapy, pytest) |
-| 5 | Config instead of hard-coded loopback | ✅ Done | `config.py` — host/bind/port/IPs via env vars |
+| 5 | Config instead of hard-coded loopback | ✅ Done | `config.py` — host/bind/port/IPs via env vars, used by **all three channels** (HTTPS, DNS, ICMP) |
 | 1 | Jitter / rotating domains (evasion) | ⬜ Not implemented by design | documented as a known weakness in the traffic report |
 
 ## How to test

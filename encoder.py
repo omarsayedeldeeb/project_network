@@ -24,25 +24,38 @@ def encode_dns(data: bytes, sid: str = "t01") -> list[str]:
     if not chunks:
         chunks = [b""]       # handle empty input -> one empty chunk
 
-    # 2. Build one FQDN per chunk
+    # 2. Build one FQDN per chunk. Layout: {seq}.{sid}.v1.{crc8}.{b32}.{domain}
+    #    The crc8 label lets the receiver detect a corrupted chunk
+    #    (reviewer recommendation #3: integrity check).
     names = []
     for seq, chunk in enumerate(chunks, start=1):
         b32 = base64.b32encode(chunk).decode("ascii").rstrip("=")
-        names.append(f"{seq}.{sid}.v1.{b32}.{DNS_DOMAIN}")
+        names.append(f"{seq}.{sid}.v1.{_crc(chunk)}.{b32}.{DNS_DOMAIN}")
     return names
 
 
-def decode_dns(names: list[str]) -> bytes:
-    """Reverse of encode_dns. Order-independent: sorts by seq label."""
+def decode_dns(names: list[str], verify: bool = True) -> bytes:
+    """Reverse of encode_dns. Order-independent: sorts by seq label.
+
+    If a chunk carries a crc label and ``verify`` is True, a mismatch raises
+    :class:`IntegrityError` instead of returning corrupted bytes.
+    """
     # 1. Sort so chunks are concatenated in original order
     ordered = sorted(names, key=lambda n: int(n.split(".")[0]))
 
-    # 2. Extract base32 label (index 3), decode, concatenate
+    # 2. Extract crc (index 3) and base32 (index 4), verify, concatenate
     parts = []
     for name in ordered:
-        b32 = name.split(".")[3]
+        labels = name.split(".")
+        crc_label, b32 = labels[3], labels[4]
         padding = "=" * (-len(b32) % 8)      # re-add stripped padding
-        parts.append(base64.b32decode(b32 + padding))
+        raw = base64.b32decode(b32 + padding)
+        if verify and _crc(raw) != crc_label:
+            raise IntegrityError(
+                f"DNS chunk seq={labels[0]} checksum mismatch "
+                f"(expected {crc_label}, got {_crc(raw)})"
+            )
+        parts.append(raw)
     return b"".join(parts)
 
 # ── ICMP parameters ──
@@ -58,27 +71,39 @@ def encode_icmp(data: bytes, sid: str = "t01") -> list[bytes]:
     total = len(chunks)
     out = []
     for seq, chunk in enumerate(chunks, start=1):
-        header = {"v": 1, "sid": sid, "seq": seq, "tot": total}
+        # crc in the header lets the receiver detect a corrupted chunk
+        # (reviewer recommendation #3: integrity check).
+        header = {"v": 2, "sid": sid, "seq": seq, "tot": total, "crc": _crc(chunk)}
         header_bytes = json.dumps(header).encode("utf-8")
         b64u = base64.urlsafe_b64encode(chunk).decode("ascii").rstrip("=")
         out.append(header_bytes + b"|" + b64u.encode("ascii"))
     return out
 
 
-def decode_icmp(chunks: list[bytes]) -> bytes:
-    """Reverse of encode_icmp. Order-independent: sorts by header seq."""
-    def seq_of(chunk: bytes) -> int:
-        header_bytes = chunk.split(b"|", 1)[0]
-        return json.loads(header_bytes)["seq"]
+def decode_icmp(chunks: list[bytes], verify: bool = True) -> bytes:
+    """Reverse of encode_icmp. Order-independent: sorts by header seq.
 
-    ordered = sorted(chunks, key=seq_of)
+    Verifies each chunk's crc when present; a mismatch raises
+    :class:`IntegrityError`.
+    """
+    def header_of(chunk: bytes) -> dict:
+        return json.loads(chunk.split(b"|", 1)[0])
+
+    ordered = sorted(chunks, key=lambda c: header_of(c)["seq"])
 
     parts = []
     for chunk in ordered:
+        header = header_of(chunk)
         _, _, b64u_bytes = chunk.partition(b"|")
         b64u = b64u_bytes.decode("ascii")
         padding = "=" * (-len(b64u) % 4)
-        parts.append(base64.urlsafe_b64decode(b64u + padding))
+        raw = base64.urlsafe_b64decode(b64u + padding)
+        if verify and "crc" in header and _crc(raw) != header["crc"]:
+            raise IntegrityError(
+                f"ICMP chunk seq={header['seq']} checksum mismatch "
+                f"(expected {header['crc']}, got {_crc(raw)})"
+            )
+        parts.append(raw)
     return b"".join(parts)
 
 # ── HTTPS parameters ──

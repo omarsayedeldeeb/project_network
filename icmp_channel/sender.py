@@ -26,9 +26,15 @@ if str(REPO_ROOT) not in sys.path:
 from scapy.all import ICMP, IP, Ether, Raw, send, wrpcap  # noqa: E402
 from encoder import encode_icmp  # noqa: E402
 
-SAFETY_MARKER = b"SYNTHETIC-TEST-DATA-ONLY"
-DEFAULT_SRC_IP = "10.0.0.10"
-DEFAULT_DST_IP = "10.0.0.20"
+try:
+    import config  # configurable IPs via config.py / env vars (reviewer rec #5)
+    DEFAULT_SRC_IP = config.ICMP_SRC_IP
+    DEFAULT_DST_IP = config.ICMP_DST_IP
+    SAFETY_MARKER = config.SAFETY_MARKER
+except Exception:  # keep working even if config.py is absent
+    SAFETY_MARKER = b"SYNTHETIC-TEST-DATA-ONLY"
+    DEFAULT_SRC_IP = "10.0.0.10"
+    DEFAULT_DST_IP = "10.0.0.20"
 DEFAULT_ICMP_ID = 0x1337
 
 

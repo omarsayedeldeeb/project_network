@@ -1,12 +1,17 @@
 from pathlib import Path
 import socket
 import struct
+import sys
 import threading
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config
 from encoder import encode_dns, decode_dns
 
-LISTEN_IP = "127.0.0.1"
-LISTEN_PORT = 5353
+# Configurable via config.py / env vars (reviewer recommendation #5).
+LISTEN_IP = config.DNS_HOST
+LISTEN_PORT = config.DNS_PORT
 
 
 def build_dns_query(fqdn: str, tx_id: int) -> bytes:
