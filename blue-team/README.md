@@ -34,6 +34,13 @@ Each script exposes `&redef` constants at the top (interval jitter threshold,
 subdomain length, ICMP payload size) so the thresholds can be tuned to the
 lab without editing the detection logic.
 
+## MITRE ATT&CK layer
+
+`attack_navigator_layer.json` maps the project to ATT&CK techniques
+(T1048.003, T1071.001, T1095, T1132.001). Open it at
+https://mitre-attack.github.io/attack-navigator/ → *Open Existing Layer* →
+*Upload from local* to show our tactics on the official matrix.
+
 ## Why this matters
 
 The project is a Red-team exercise, but owning the *detection* side shows we

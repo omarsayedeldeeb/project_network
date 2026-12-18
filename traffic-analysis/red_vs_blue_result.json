@@ -1,0 +1,28 @@
+{
+  "https_live": {
+    "beacons": 7,
+    "mean": 2.008778691291809,
+    "std": 0.0009639334679367374,
+    "alert_s": 8.1
+  },
+  "channels": [
+    {
+      "channel": "HTTPS",
+      "detected": true,
+      "alert_s": 8.1,
+      "signal": "constant interval (mean 2.01s, std 0.0010s)"
+    },
+    {
+      "channel": "DNS",
+      "detected": true,
+      "alert_s": 22,
+      "signal": "many unique long subdomains under one domain"
+    },
+    {
+      "channel": "ICMP",
+      "detected": true,
+      "alert_s": 2,
+      "signal": "oversized echo payloads (~710B vs ~40B)"
+    }
+  ]
+}
