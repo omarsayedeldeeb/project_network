@@ -1,34 +1,39 @@
 import json
 from pathlib import Path
-from encoder import encode_https, decode_https
+from encoder import encode_https, decode_https, generate_key, compress
 
-for fname in ["synthetic_small.json", "synthetic_small.csv", "synthetic_small.txt"]:
+KEY = generate_key()
+
+for fname in [
+    "synthetic_small.json",
+    "synthetic_small.csv",
+    "synthetic_small.txt",
+    "synthetic_medium.json",
+    "synthetic_large.json",
+]:
     raw = Path(f"fixtures/{fname}").read_bytes()
-    chunks = encode_https(raw)
+    chunks = encode_https(raw, seed=42, key=KEY)
+    data, missing = decode_https(chunks, key=KEY)
+    assert data == raw, f"round-trip FAILED for {fname}"
+    compressed_len = len(compress(raw))
+    assert compressed_len < len(raw), "compression did not shrink the data"
+    print(f"  compression: {len(raw)}B → {compressed_len}B ({100*(1-compressed_len/len(raw)):.0f}% smaller)")
+    assert missing == []
 
-    # 1. Round-trip bytes
-    assert decode_https(chunks) == raw, f"byte round-trip FAILED for {fname}"
-
-    # 2. Simulate HTTPS body serialization
     for c in chunks:
-        body = json.dumps(c).encode("utf-8")
-        parsed = json.loads(body)
-        assert parsed == c, f"JSON round-trip FAILED for {fname}"
+        assert json.loads(json.dumps(c)) == c
 
-    # 3. Report
-    total_body_bytes = sum(len(json.dumps(c)) for c in chunks)
-    print(
-        f"{fname:24}  raw={len(raw):5}B  chunks={len(chunks):2}"
-        f"  total_body={total_body_bytes:5}B  overhead={100*(total_body_bytes/len(raw)-1):.0f}%"
-    )
+    print(f"{fname:24}  raw={len(raw):5}B  chunks={len(chunks):3}  missing=0  OK")
 
-# Out-of-order check
 raw = Path("fixtures/synthetic_small.json").read_bytes()
-chunks = encode_https(raw)
-assert decode_https(list(reversed(chunks))) == raw, "reversed-order FAILED"
-print("reversed-order round-trip OK")
+chunks = encode_https(raw, seed=42, key=KEY)
+data, missing = decode_https(chunks[:-1], key=KEY)
+assert len(missing) == 1
+print(f"HTTPS dropped last chunk → missing={missing}")
 
-# Show one chunk so you can see its shape
-print()
-print("sample chunk:")
-print(json.dumps(encode_https(b"HELLO")[0]))
+# tamper data field → checksum must reject
+bad = dict(chunks[0])
+bad["data"] = bad["data"][:-1] + ("A" if bad["data"][-1] != "A" else "B")
+data, missing = decode_https([bad] + chunks[1:], key=KEY)
+assert 1 in missing, f"tampered chunk not caught: missing={missing}"
+print(f"HTTPS tampered chunk 1 → missing={missing}")

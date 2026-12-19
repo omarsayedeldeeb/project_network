@@ -28,17 +28,19 @@ def run_dns(raw: bytes):
 
 def run_icmp(raw: bytes):
     chunks = encode_icmp(raw)
-    recovered = decode_icmp(chunks)
-    ok = recovered == raw
-    print(f"[ICMP]  chunks={len(chunks):<4} round_trip={'PASS' if ok else 'FAIL'}")
+    recovered, missing = decode_icmp(chunks)   # rev 2 returns (bytes, list[int])
+    ok = (recovered == raw) and (missing == [])
+    print(f"[ICMP]  chunks={len(chunks):<4} missing={missing} "
+          f"round_trip={'PASS' if ok else 'FAIL'}")
     return ok
 
 
 def run_https(raw: bytes):
     bodies = encode_https(raw)
-    recovered = decode_https(bodies)
-    ok = recovered == raw
-    print(f"[HTTPS] chunks={len(bodies):<4} round_trip={'PASS' if ok else 'FAIL'}")
+    recovered, missing = decode_https(bodies)  # rev 2 returns (bytes, list[int])
+    ok = (recovered == raw) and (missing == [])
+    print(f"[HTTPS] chunks={len(bodies):<4} missing={missing} "
+          f"round_trip={'PASS' if ok else 'FAIL'}")
     return ok
 
 

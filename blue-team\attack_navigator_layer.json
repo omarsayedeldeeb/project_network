@@ -1,0 +1,54 @@
+{
+  "name": "Covert Exfiltration Channels - Project 1",
+  "versions": {
+    "attack": "14",
+    "navigator": "4.9.1",
+    "layer": "4.5"
+  },
+  "domain": "enterprise-attack",
+  "description": "Techniques used by our three covert exfiltration channels (DNS, ICMP, HTTPS). Open at https://mitre-attack.github.io/attack-navigator/ via 'Open Existing Layer' -> 'Upload from local'.",
+  "sorting": 0,
+  "layout": { "layout": "side", "showName": true, "showID": true },
+  "techniques": [
+    {
+      "techniqueID": "T1048.003",
+      "tactic": "exfiltration",
+      "score": 100,
+      "color": "#c0392b",
+      "comment": "Exfiltration Over Unencrypted Non-C2 Protocol - our DNS and ICMP channels move encoded data over DNS queries and ICMP echo payloads.",
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1071.001",
+      "tactic": "command-and-control",
+      "score": 100,
+      "color": "#2980b9",
+      "comment": "Application Layer Protocol: Web Protocols - our HTTPS channel beacons encoded data as JSON POST bodies over TLS.",
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1095",
+      "tactic": "command-and-control",
+      "score": 100,
+      "color": "#16a085",
+      "comment": "Non-Application Layer Protocol - our ICMP channel tunnels data in echo requests.",
+      "enabled": true
+    },
+    {
+      "techniqueID": "T1132.001",
+      "tactic": "command-and-control",
+      "score": 60,
+      "color": "#8e44ad",
+      "comment": "Data Encoding: Standard Encoding - all channels use Base32 / Base64url to make binary data protocol-safe.",
+      "enabled": true
+    }
+  ],
+  "gradient": {
+    "colors": ["#ffffff", "#c0392b"],
+    "minValue": 0,
+    "maxValue": 100
+  },
+  "showTacticRowBackground": true,
+  "tacticRowBackground": "#dddddd",
+  "selectTechniquesAcrossTactics": true
+}

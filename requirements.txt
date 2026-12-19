@@ -3,4 +3,5 @@
 requests>=2.31
 cryptography>=42.0      # self-signed TLS cert for the HTTPS channel
 scapy>=2.5              # ICMP channel packet build + pcap read/write
-pytest>=8.0            # test suite (tests/)
+faker>=24.0             # synthetic data generator (Part 4)
+pytest>=8.0             # test suite (tests/)
